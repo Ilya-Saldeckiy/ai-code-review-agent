@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: review
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d review]
+      interval: 5s
+      retries: 20
+    volumes: [db:/var/lib/postgresql/data]
+  rabbit:
+    image: rabbitmq:4
+    environment:
+      RABBITMQ_DEFAULT_USER: review
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?set RABBIT_PASSWORD}
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      retries: 20
+    volumes: [rabbit:/var/lib/rabbitmq]
+  api:
+    build: .
+    env_file: .env
+    ports: ['127.0.0.1:8000:8000']
+    depends_on:
+      db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+  worker:
+    build: .
+    command: [python, -m, app.worker]
+    env_file: .env
+    depends_on:
+      db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+volumes:
+  db:
+  rabbit:
